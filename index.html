@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-DEX LP Tool - Remove Liquidity</title>
+    <!-- Load CosmJS libraries -->
+    <script src="https://unpkg.com/@cosmjs/cosmwasm-stargate@0.32.3/build/index.umd.js"></script>
+    <script src="https://unpkg.com/@cosmjs/stargate@0.32.3/build/index.umd.js"></script>
+    <script src="https://unpkg.com/@cosmjs/proto-signing@0.32.3/build/index.umd.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        body {
+            background: #0a0b1e;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: rgba(22, 24, 43, 0.95);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 32px;
+            padding: 40px;
+            max-width: 700px;
+            width: 100%;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            flex-wrap: wrap;
+        }
+        .logo {
+            font-size: 28px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #f7931e, #ff6b6b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .badge {
+            background: rgba(247, 147, 30, 0.15);
+            color: #f7931e;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid rgba(247, 147, 30, 0.2);
+        }
+        .title {
+            color: #fff;
+            font-size: 22px;
+            font-weight: 600;
+        }
+        .subtitle {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 14px;
+            margin-bottom: 24px;
+        }
+        .form-group {
+            margin-bottom: 18px;
+        }
+        .form-group label {
+            display: block;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 6px;
+            letter-spacing: 0.3px;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 14px 16px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            color: #fff;
+            font-size: 14px;
+            transition: all 0.2s ease;
+            outline: none;
+        }
+        .form-group input:focus, .form-group select:focus {
+            border-color: #f7931e;
+            background: rgba(247, 147, 30, 0.05);
+            box-shadow: 0 0 0 3px rgba(247, 147, 30, 0.1);
+        }
+        .form-group select option {
+            background: #1a1c33;
+            color: #fff;
+        }
+        .form-group .hint {
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 12px;
+            margin-top: 6px;
+        }
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .input-with-button {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .input-with-button input {
+            flex: 1;
+        }
+        .input-with-button .max-btn {
+            padding: 14px 20px;
+            background: rgba(247, 147, 30, 0.15);
+            border: 1px solid rgba(247, 147, 30, 0.3);
+            border-radius: 12px;
+            color: #f7931e;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .input-with-button .max-btn:hover {
+            background: rgba(247, 147, 30, 0.25);
+            border-color: #f7931e;
+        }
+        .btn {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #f7931e, #ff6b6b);
+            border: none;
+            border-radius: 16px;
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            margin-top: 8px;
+            letter-spacing: 0.3px;
+        }
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 30px -8px rgba(247, 147, 30, 0.4);
+        }
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin-top: 12px;
+        }
+        .btn-secondary:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: none;
+        }
+        .btn-success {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+        }
+        .btn-success:hover:not(:disabled) {
+            box-shadow: 0 12px 30px -8px rgba(34, 197, 94, 0.4);
+        }
+        .btn-wallet {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+        }
+        .btn-wallet:hover:not(:disabled) {
+            box-shadow: 0 12px 30px -8px rgba(99, 102, 241, 0.4);
+        }
+        .btn-danger {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+        }
+        .btn-danger:hover:not(:disabled) {
+            box-shadow: 0 12px 30px -8px rgba(239, 68, 68, 0.4);
+        }
+        .status {
+            margin-top: 20px;
+            padding: 16px 20px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            line-height: 1.6;
+            min-height: 60px;
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 13px;
+        }
+        .status.success {
+            border-color: rgba(34, 197, 94, 0.4);
+            background: rgba(34, 197, 94, 0.05);
+            color: #4ade80;
+        }
+        .status.error {
+            border-color: rgba(239, 68, 68, 0.4);
+            background: rgba(239, 68, 68, 0.05);
+            color: #f87171;
+        }
+        .status.info {
+            border-color: rgba(96, 165, 250, 0.4);
+            background: rgba(96, 165, 250, 0.05);
+            color: #93c5fd;
+        }
+        .status .label {
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-family: 'Inter', sans-serif;
+        }
+        .divider {
+            border: none;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            margin: 18px 0;
+        }
+        .flex {
+            display: flex;
+            gap: 12px;
+        }
+        .flex .btn {
+            flex: 1;
+        }
+        .spinner {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .wallet-info {
+            background: rgba(99, 102, 241, 0.05);
+            border: 1px solid rgba(99, 102, 241, 0.15);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 13px;
+        }
+        .wallet-info strong {
+            color: #818cf8;
+        }
+        .pool-info {
+            background: rgba(247, 147, 30, 0.05);
+            border: 1px solid rgba(247, 147, 30, 0.15);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 13px;
+        }
+        .pool-info strong {
+            color: #f7931e;
+        }
+        .tag {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.06);
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.5);
+            margin-left: 6px;
+        }
+        .dex-selector {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .dex-btn {
+            padding: 8px 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.05);
+            color: rgba(255, 255, 255, 0.6);
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        .dex-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        .dex-btn.active {
+            border-color: #f7931e;
+            background: rgba(247, 147, 30, 0.15);
+            color: #f7931e;
+        }
+        @media (max-width: 480px) {
+            .container { padding: 24px; }
+            .form-row { grid-template-columns: 1fr; gap: 0; }
+            .flex { flex-direction: column; }
+            .input-with-button { flex-direction: column; }
+            .input-with-button .max-btn { width: 100%; justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <span class="logo">🔄 LP Tool</span>
+            <span class="badge">Multi-DEX</span>
+            <span class="tag">v2.0</span>
+        </div>
+
+        <h1 class="title">Remove Liquidity</h1>
+        <p class="subtitle">Supporting multiple DEX protocols with wallet integration</p>
+
+        <!-- Wallet Info -->
+        <div class="wallet-info" id="walletInfo">
+            <strong>👛 Wallet:</strong> Not connected
+            <button class="btn btn-wallet" id="connectWalletBtn" style="padding: 8px 16px; width: auto; margin-top: 8px; font-size: 13px;">
+                Connect Keplr
+            </button>
+        </div>
+
+        <!-- DEX Selector -->
+        <div class="dex-selector">
+            <button class="dex-btn active" data-dex="jayswap">🔥 Jayswap</button>
+            <button class="dex-btn" data-dex="osmosis">🔄 Osmosis</button>
+            <button class="dex-btn" data-dex="junoswap">⚡ Junoswap</button>
+            <button class="dex-btn" data-dex="custom">🔧 Custom</button>
+        </div>
+
+        <!-- Pool Info -->
+        <div class="pool-info" id="poolInfo">
+            <strong>🔗 Selected DEX:</strong> <span id="selectedDexName">Jayswap</span> &nbsp;|&nbsp;
+            <strong>⚡ RPC:</strong> <span id="selectedRpc">rpc.thejaynetwork.com</span>
+        </div>
+
+        <!-- Form -->
+        <div class="form-group">
+            <label>🔗 Pool Contract Address *</label>
+            <input type="text" id="contractAddress" placeholder="j... (paste the pool address)">
+            <div class="hint" id="addressHint">Find this on the pool page of your selected DEX</div>
+        </div>
+
+        <div class="form-group">
+            <label>🧾 Wallet Mnemonic (Optional with Keplr)</label>
+            <input type="password" id="mnemonic" placeholder="your twelve word mnemonic phrase (or use Keplr)">
+            <div class="hint">🔒 Only needed if not using Keplr wallet</div>
+        </div>
+
+        <div class="form-group">
+            <label>📊 LP Token Amount *</label>
+            <div class="input-with-button">
+                <input type="text" id="lpAmount" placeholder="e.g. 1000000">
+                <button class="max-btn" id="maxBtn">MAX</button>
+            </div>
+            <div class="hint">In smallest unit (1 token = 1,000,000 uToken)</div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>📊 Slippage Tolerance (%)</label>
+                <input type="text" id="slippage" value="1.0" placeholder="e.g. 1.0">
+                <div class="hint">Default: 1% — higher = more tolerance</div>
+            </div>
+            <div class="form-group">
+                <label>⛽ Gas Price</label>
+                <input type="text" id="gasPrice" value="0.025">
+                <div class="hint">In native token units</div>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>⬇️ Min Token A (auto-calc)</label>
+                <input type="text" id="minTokenA" placeholder="Auto" readonly style="opacity:0.6;">
+            </div>
+            <div class="form-group">
+                <label>⬇️ Min Token B (auto-calc)</label>
+                <input type="text" id="minTokenB" placeholder="Auto" readonly style="opacity:0.6;">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>🌐 RPC Endpoint</label>
+            <input type="text" id="rpcEndpoint" placeholder="https://rpc...">
+            <div class="hint" id="rpcHint">Auto-set based on selected DEX</div>
+        </div>
+
+        <hr class="divider">
+
+        <!-- Buttons -->
+        <div class="flex">
+            <button class="btn" id="removeBtn">🔥 Remove Liquidity</button>
+            <button class="btn btn-secondary" id="checkBtn">🔍 Check LP Balance</button>
+        </div>
+        <div class="flex">
+            <button class="btn btn-success" id="fetchPoolsBtn">📋 Fetch Available Pools</button>
+            <button class="btn btn-danger" id="disconnectWalletBtn" style="display:none;">🔌 Disconnect</button>
+        </div>
+
+        <!-- Status Output -->
+        <div class="status" id="statusOutput">
+            <span class="label">📋 Status</span><br>
+            Ready. Select a DEX, connect wallet or enter mnemonic, and fill in the pool address.
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            // ============ DEX CONFIGURATIONS ============
+            const DEX_CONFIGS = {
+                jayswap: {
+                    name: 'Jayswap',
+                    prefix: 'j',
+                    denom: 'ujay',
+                    rpc: 'https://rpc.thejaynetwork.com',
+                    explorer: 'https://explorer.thejaynetwork.com/tx/',
+                    factory: 'j...factory_address',
+                    hint: 'Find pool address on jayswap.thejaynetwork.com',
+                },
+                osmosis: {
+                    name: 'Osmosis',
+                    prefix: 'osmo',
+                    denom: 'uosmo',
+                    rpc: 'https://rpc.osmosis.zone',
+                    explorer: 'https://www.mintscan.io/osmosis/txs/',
+                    factory: 'osmo...factory_address',
+                    hint: 'Find pool ID from Osmosis Zone or Mintscan',
+                },
+                junoswap: {
+                    name: 'Junoswap',
+                    prefix: 'juno',
+                    denom: 'ujuno',
+                    rpc: 'https://rpc.juno.zone',
+                    explorer: 'https://www.mintscan.io/juno/txs/',
+                    factory: 'juno...factory_address',
+                    hint: 'Find pool address on junoswap.com',
+                },
+                custom: {
+                    name: 'Custom',
+                    prefix: 'j',
+                    denom: 'ujay',
+                    rpc: 'https://rpc.thejaynetwork.com',
+                    explorer: 'https://explorer.thejaynetwork.com/tx/',
+                    factory: '',
+                    hint: 'Enter custom pool address and RPC',
+                }
+            };
+
+            // ============ DOM REFS ============
+            const contractAddress = document.getElementById('contractAddress');
+            const mnemonic = document.getElementById('mnemonic');
+            const lpAmount = document.getElementById('lpAmount');
+            const gasPrice = document.getElementById('gasPrice');
+            const minTokenA = document.getElementById('minTokenA');
+            const minTokenB = document.getElementById('minTokenB');
+            const rpcEndpoint = document.getElementById('rpcEndpoint');
+            const slippage = document.getElementById('slippage');
+            const removeBtn = document.getElementById('removeBtn');
+            const checkBtn = document.getElementById('checkBtn');
+            const fetchPoolsBtn = document.getElementById('fetchPoolsBtn');
+            const connectWalletBtn = document.getElementById('connectWalletBtn');
+            const disconnectWalletBtn = document.getElementById('disconnectWalletBtn');
+            const statusOutput = document.getElementById('statusOutput');
+            const walletInfo = document.getElementById('walletInfo');
+            const selectedDexName = document.getElementById('selectedDexName');
+            const selectedRpc = document.getElementById('selectedRpc');
+            const addressHint = document.getElementById('addressHint');
+            const rpcHint = document.getElementById('rpcHint');
+            const maxBtn = document.getElementById('maxBtn');
+            const dexBtns = document.querySelectorAll('.dex-btn');
+
+            // ============ STATE ============
+            let currentDex = 'jayswap';
+            let walletAddress = null;
+            let walletClient = null;
+            let walletConnected = false;
+            let lpBalance = null;
+            let currentConfig = DEX_CONFIGS.jayswap;
+
+            // ============ HELPER FUNCTIONS ============
+            function setStatus(message, type = 'info') {
+                statusOutput.textContent = message;
+                statusOutput.className = 'status ' + type;
+            }
+
+            function setLoading(isLoading) {
+                const btns = [removeBtn, checkBtn, fetchPoolsBtn, connectWalletBtn];
+                btns.forEach(btn => { btn.disabled = isLoading; });
+                if (isLoading) {
+                    removeBtn.innerHTML = '<span class="spinner"></span> Processing...';
+                } else {
+                    removeBtn.innerHTML = '🔥 Remove Liquidity';
+                }
+            }
+
+            function updateDexConfig(dexKey) {
+                currentConfig = DEX_CONFIGS[dexKey];
+                currentDex = dexKey;
+                selectedDexName.textContent = currentConfig.name;
+                selectedRpc.textContent = new URL(currentConfig.rpc).hostname;
+                addressHint.textContent = currentConfig.hint;
+                rpcHint.textContent = `Auto-set for ${currentConfig.name}`;
+                rpcEndpoint.value = currentConfig.rpc;
+                
+                // Update active button
+                dexBtns.forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.dex === dexKey);
+                });
+                
+                // Update pool info
+                document.querySelector('.pool-info').innerHTML = `
+                    <strong>🔗 Selected DEX:</strong> ${currentConfig.name} &nbsp;|&nbsp;
+                    <strong>⚡ RPC:</strong> ${currentConfig.rpc}
+                `;
+            }
+
+            // ============ WALLET CONNECTION ============
+            async function connectKeplr() {
+                try {
+                    if (!window.keplr) {
+                        setStatus('❌ Keplr wallet not installed. Please install from keplr.app', 'error');
+                        return;
+                    }
+
+                    setStatus('⏳ Connecting to Keplr...', 'info');
+                    
+                    // Get chain ID from config
+                    const chainId = currentDex === 'jayswap' ? 'thejaynetwork' : 
+                                   currentDex === 'osmosis' ? 'osmosis-1' :
+                                   currentDex === 'junoswap' ? 'juno-1' : 'thejaynetwork';
+                    
+                    // Suggest chain if not added
+                    await window.keplr.experimentalSuggestChain({
+                        chainId: chainId,
+                        chainName: currentConfig.name,
+                        rpc: currentConfig.rpc,
+                        rest: currentConfig.rpc.replace('rpc', 'api'),
+                        bip44: { coinType: 118 },
+                        coinType: 118,
+                        stakeCurrency: {
+                            coinDenom: currentConfig.denom.replace('u', '').toUpperCase(),
+                            coinMinimalDenom: currentConfig.denom,
+                            coinDecimals: 6,
+                        },
+                        currencies: [{
+                            coinDenom: currentConfig.denom.replace('u', '').toUpperCase(),
+                            coinMinimalDenom: currentConfig.denom,
+                            coinDecimals: 6,
+                        }],
+                        feeCurrencies: [{
+                            coinDenom: currentConfig.denom.replace('u', '').toUpperCase(),
+                            coinMinimalDenom: currentConfig.denom,
+                            coinDecimals: 6,
+                        }],
+                        features: ['stargate', 'ibc-transfer', 'cosmwasm'],
+                    });
+
+                    // Get offline signer
+                    const offlineSigner = window.keplr.getOfflineSigner(chainId);
+                    const accounts = await offlineSigner.getAccounts();
+                    walletAddress = accounts[0].address;
+                    walletClient = offlineSigner;
+                    walletConnected = true;
+
+                    walletInfo.innerHTML = `
+                        <strong>👛 Wallet:</strong> Connected &nbsp;|&nbsp;
+                        <span style="color:#818cf8;">${walletAddress.slice(0, 12)}...${walletAddress.slice(-8)}</span>
+                        <span style="color:rgba(255,255,255,0.3);font-size:12px;margin-left:8px;">(${currentConfig.name})</span>
+                    `;
+                    disconnectWalletBtn.style.display = 'inline-block';
+                    connectWalletBtn.textContent = '✅ Connected';
+                    connectWalletBtn.style.opacity = '0.7';
+
+                    setStatus(`✅ Wallet connected: ${walletAddress}`, 'success');
+                    
+                    // Auto-check LP balance
+                    if (contractAddress.value) {
+                        await checkBalance();
+                    }
+                } catch (error) {
+                    console.error(error);
+                    setStatus(`❌ Keplr connection failed: ${error.message}`, 'error');
+                }
+            }
+
+            function disconnectWallet() {
+                walletAddress = null;
+                walletClient = null;
+                walletConnected = false;
+                walletInfo.innerHTML = `
+                    <strong>👛 Wallet:</strong> Not connected
+                    <button class="btn btn-wallet" id="connectWalletBtn" style="padding: 8px 16px; width: auto; margin-top: 8px; font-size: 13px;">
+                        Connect Keplr
+                    </button>
+                `;
+                disconnectWalletBtn.style.display = 'none';
+                connectWalletBtn.textContent = 'Connect Keplr';
+                connectWalletBtn.style.opacity = '1';
+                document.getElementById('connectWalletBtn')?.addEventListener('click', connectKeplr);
+                setStatus('🔌 Wallet disconnected', 'info');
+            }
+
+            // ============ MAX BUTTON ============
+            async function getMaxLP() {
+                if (!contractAddress.value) {
+                    setStatus('❌ Enter pool address first', 'error');
+                    return;
+                }
+
+                try {
+                    let address = walletAddress;
+                    let client = walletClient;
+                    
+                    // Use mnemonic if no wallet
+                    if (!address && mnemonic.value) {
+                        const wallet = await window.cosmjs.protoSigning.DirectSecp256k1HdWallet.fromMnemonic(
+                            mnemonic.value,
+                            { prefix: currentConfig.prefix }
+                        );
+                        const [account] = await wallet.getAccounts();
+                        address = account.address;
+                        client = wallet;
+                    }
+
+                    if (!address) {
+                        setStatus('❌ Connect wallet or enter mnemonic first', 'error');
+                        return;
+                    }
+
+                    setStatus('⏳ Fetching max LP balance...', 'info');
+                    
+                    const rpcClient = await window.cosmjs.cosmwasmStargate.CosmWasmClient.connect(rpcEndpoint.value);
+                    let balance = null;
+                    
+                    // Try different query formats
+                    const queries = [
+                        { balance: { address: address } },
+                        { lp_balance: { address: address } },
+                        { tokens: { owner: address } },
+                        { get_lp_token_balance: { address: address } }
+                    ];
+
+                    for (const query of queries) {
+                        try {
+                            const result = await rpcClient.queryContractSmart(contractAddress.value, query);
+                            if (result && (typeof result === 'string' || typeof result === 'number' || result.balance)) {
+                                balance = result.balance || result;
+                                break;
+                            }
+                        } catch (e) { /* try next */ }
+                    }
+
+                    if (balance) {
+                        lpAmount.value = balance.toString();
+                        lpBalance = balance;
+                        setStatus(`✅ Max LP: ${balance} tokens`, 'success');
+                    } else {
+                        setStatus('⚠️ Could not fetch LP balance. Enter manually.', 'error');
+                    }
+                } catch (error) {
+                    setStatus(`❌ Error fetching max: ${error.message}`, 'error');
+                }
+            }
+
+            // ============ SLIPPAGE CALCULATION ============
+            async function calculateSlippage(contractAddr, client, amount, slippagePercent) {
+                try {
+                    const pool = await client.queryContractSmart(contractAddr, { pool_info: {} });
+                    const totalSupply = await client.queryContractSmart(contractAddr, { token_info: {} });
+                    
+                    const totalLP = totalSupply?.total_supply || totalSupply?.supply || 1;
+                    const userShare = Number(amount) / Number(totalLP);
+                    
+                    const reserveA = pool.reserve_a || pool.reserve0 || pool.reserves?.[0] || 0;
+                    const reserveB = pool.reserve_b || pool.reserve1 || pool.reserves?.[1] || 0;
+                    
+                    const minA = Math.floor(Number(reserveA) * userShare * (1 - slippagePercent / 100));
+                    const minB = Math.floor(Number(reserveB) * userShare * (1 - slippagePercent / 100));
+                    
+                    return { minA, minB, reserveA, reserveB, userShare };
+                } catch (e) {
+                    console.warn('Slippage calc failed, using 0', e);
+                    return { minA: 0, minB: 0, reserveA: 0, reserveB: 0, userShare: 0 };
+                }
+            }
+
+            // ============ CHECK BALANCE ============
+            async function checkBalance() {
+                if (!contractAddress.value) {
+                    setStatus('❌ Enter pool address', 'error');
+                    return;
+                }
+
+                try {
+                    let address = walletAddress;
+                    if (!address && mnemonic.value) {
+                        const wallet = await window.cosmjs.protoSigning.DirectSecp256k1HdWallet.fromMnemonic(
+                            mnemonic.value,
+                            { prefix: currentConfig.prefix }
+                        );
+                        const [account] = await wallet.getAccounts();
+                        address = account.address;
+                    }
+
+                    if (!address) {
+                        setStatus('❌ Connect wallet or enter mnemonic', 'error');
+                        return;
+                    }
+
+                    setLoading(true);
+                    setStatus('⏳ Checking LP balance...', 'info');
+
+                    const client = await window.cosmjs.cosmwasmStargate.CosmWasmClient.connect(rpcEndpoint.value);
+                    let balance = null;
+                    
+                    const queries = [
+                        { balance: { address: address } },
+                        { lp_balance: { address: address } },
+                        { tokens: { owner: address } },
+                        { get_lp_token_balance: { address: address } }
+                    ];
+
+                    for (const query of queries) {
+                        try {
+                            const result = await client.queryContractSmart(contractAddress.value, query);
+                            if (result && (typeof result === 'string' || typeof result === 'number' || result.balance)) {
+                                balance = result.balance || result;
+                                break;
+                            }
+                        } catch (e) { /* try next */ }
+                    }
+
+                    if (balance !== null) {
+                        lpBalance = balance;
+                        setStatus(
+                            `✅ LP Balance\n\n` +
+                            `📫 Wallet: ${address}\n` +
+                            `💰 Balance: ${balance}\n` +
+                            `🔗 Pool: ${contractAddress.value}\n` +
+                            `⏱️ ${new Date().toISOString()}`,
+                            'success'
+                        );
+                    } else {
+                        setStatus('⚠️ No LP tokens found or cannot query balance', 'error');
+                    }
+                } catch (error) {
+                    setStatus(`❌ Error: ${error.message}`, 'error');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            // ============ REMOVE LIQUIDITY ============
+            async function removeLiquidity() {
+                if (!contractAddress.value) {
+                    setStatus('❌ Enter pool contract address', 'error');
+                    return;
+                }
+                if (!lpAmount.value || Number(lpAmount.value) <= 0) {
+                    setStatus('❌ Enter valid LP amount', 'error');
+                    return;
+                }
+
+                setLoading(true);
+                setStatus('⏳ Preparing transaction...', 'info');
+
+                try {
+                    // Get signer
+                    let signer = walletClient;
+                    let address = walletAddress;
+                    
+                    if (!signer && mnemonic.value) {
+                        signer = await window.cosmjs.protoSigning.DirectSecp256k1HdWallet.fromMnemonic(
+                            mnemonic.value,
+                            { prefix: currentConfig.prefix }
+                        );
+                        const [account] = await signer.getAccounts();
+                        address = account.address;
+                    }
+
+                    if (!signer || !address) {
+                        setStatus('❌ Connect wallet or enter mnemonic', 'error');
+                        return;
+                    }
+
+                    // Connect client
+                    const client = await window.cosmjs.cosmwasmStargate.CosmWasmClient.connect(rpcEndpoint.value);
+                    
+                    // Calculate slippage
+                    const slippagePercent = parseFloat(slippage.value) || 1;
+                    const { minA, minB } = await calculateSlippage(
+                        contractAddress.value, 
+                        client, 
+                        lpAmount.value, 
+                        slippagePercent
+                    );
+                    
+                    minTokenA.value = minA;
+                    minTokenB.value = minB;
+
+                    // Build message (different formats for different DEXs)
+                    let removeMsg;
+                    switch(currentDex) {
+                        case 'osmosis':
+                            removeMsg = {
+                                withdraw_liquidity: {
+                                    pool_id: contractAddress.value,
+                                    lp_tokens: lpAmount.value,
+                                    min_out_tokens: [minA, minB]
+                                }
+                            };
+                            break;
+                        case 'junoswap':
+                            removeMsg = {
+                                remove_liquidity: {
+                                    assets: [{amount: lpAmount.value, info: {native: 'ujuno'}}],
+                                    min_assets: [
+                                        {amount: minA.toString(), info: {native: 'ujuno'}},
+                                        {amount: minB.toString(), info: {native: 'ujuno'}}
+                                    ]
+                                }
+                            };
+                            break;
+                        default: // jayswap / custom
+                            removeMsg = {
+                                remove_liquidity: {
+                                    amount: lpAmount.value,
+                                    min_token_a: minA.toString(),
+                                    min_token_b: minB.toString(),
+                                }
+                            };
+                    }
+
+                    // Fee
+                    const gasAmount = Math.ceil(Number(gasPrice.value) * 1000000);
+                    const fee = {
+                        amount: [{ denom: currentConfig.denom, amount: gasAmount.toString() }],
+                        gas: '300000',
+                    };
+
+                    setStatus(`📤 Broadcasting to ${currentConfig.name}...`, 'info');
+                    
+                    // Execute
+                    const result = await client.execute(
+                        address,
+                        contractAddress.value,
+                        removeMsg,
+                        fee,
+                        `Remove ${lpAmount.value} LP tokens from ${currentConfig.name}`
+                    );
+
+                    setStatus(
+                        `✅ SUCCESS!\n\n` +
+                        `📋 Tx: ${result.transactionHash}\n` +
+                        `🔗 Explorer: ${currentConfig.explorer}${result.transactionHash}\n` +
+                        `💰 LP Burned: ${lpAmount.value}\n` +
+                        `📊 Slippage: ${slippagePercent}%\n` +
+                        `⬇️ Min Token A: ${minA}\n` +
+                        `⬇️ Min Token B: ${minB}\n` +
+                        `⏱️ ${new Date().toISOString()}`,
+                        'success'
+                    );
+
+                } catch (error) {
+                    console.error(error);
+                    setStatus(`❌ ${error.message || error}`, 'error');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            // ============ FETCH POOLS ============
+            async function fetchPools() {
+                setStatus(
+                    `📋 To find pool addresses on ${currentConfig.name}:\n\n` +
+                    `1. Go to the ${currentConfig.name} interface\n` +
+                    `2. Connect your wallet\n` +
+                    `3. Go to "Pool" section\n` +
+                    `4. Click on your liquidity position\n` +
+                    `5. Copy the pool/contract address\n\n` +
+                    `📌 ${currentConfig.name} Factory: ${currentConfig.factory || 'Check docs'}\n` +
+                    `🌐 Explorer: ${currentConfig.explorer}`,
+                    'info'
+                );
+            }
+
+            // ============ EVENT LISTENERS ============
+            // DEX selection
+            dexBtns.forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const dexKey = this.dataset.dex;
+                    updateDexConfig(dexKey);
+                    setStatus(`🔄 Switched to ${currentConfig.name}`, 'info');
+                    // Reconnect wallet if needed
+                    if (walletConnected) {
+                        connectKeplr();
+                    }
+                });
+            });
+
+            // Max button
+            maxBtn.addEventListener('click', getMaxLP);
+
+            // Remove liquidity
+            removeBtn.addEventListener('click', removeLiquidity);
+
+            // Check balance
+            checkBtn.addEventListener('click', checkBalance);
+
+            // Fetch pools
+            fetchPoolsBtn.addEventListener('click', fetchPools);
+
+            // Connect wallet
+            connectWalletBtn.addEventListener('click', connectKeplr);
+            disconnectWalletBtn.addEventListener('click', disconnectWallet);
+
+            // Auto-calc on amount change
+            lpAmount.addEventListener('change', async function() {
+                if (this.value && contractAddress.value) {
+                    try {
+                        const client = await window.cosmjs.cosmwasmStargate.CosmWasmClient.connect(rpcEndpoint.value);
+                        const slippagePercent = parseFloat(slippage.value) || 1;
+                        const { minA, minB } = await calculateSlippage(
+                            contractAddress.value, 
+                            client, 
+                            this.value, 
+                            slippagePercent
+                        );
+                        minTokenA.value = minA;
+                        minTokenB.value = minB;
+                    } catch (e) {
+                        // Silent fail
+                    }
+                }
+            });
+
+            // Initial setup
+            updateDexConfig('jayswap');
+            
+            console.log('🔄 Multi-DEX LP Tool loaded.');
+            console.log(`📌 Supported DEXs: ${Object.keys(DEX_CONFIGS).join(', ')}`);
+
+        })();
+    </script>
+</body>
+</html>
